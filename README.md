@@ -1,6 +1,6 @@
 # CoinMarketCap Data Sync
 
-利用 GitHub Actions 海外网络定时拉取 CoinMarketCap 原始 JSON 数据，并通过 **HTTP（gzip 压缩）** 或 **SSH/SCP** 推送至国内服务器，作为 `super-performance` 在国内环境直连 CoinMarketCap 失败时的自动降级数据源。
+利用 GitHub Actions 海外网络定时拉取 CoinMarketCap 原始 JSON 数据，并通过 **HTTP（gzip 压缩）** 或 **SSH/SCP** 推送至国内服务器，作为后端服务在国内环境直连 CoinMarketCap 失败时的自动降级数据源。
 
 同步脚本 `scripts/sync_cmc_data.py` 基于纯 Python 标准库实现，零外部依赖，自带指数退避重试与接口节流。
 
@@ -28,7 +28,7 @@
 
 ## 快速配置
 
-### 1. 服务端配置（`super-performance`）
+### 1. 目标服务端配置
 
 首先生成一个随机鉴权 Token：
 
@@ -67,7 +67,7 @@ openssl rand -hex 32
 | `SSH_HOST` | 必填 | 服务器 IP 或域名 |
 | `SSH_USER` | 必填 | SSH 登录用户名 |
 | `SSH_PRIVATE_KEY` | 必填 | SSH 私钥全文 |
-| `SSH_TARGET_DIR` | 必填 | 服务器上的目标快照目录（如 `/path/to/super-performance/data/cmc_cache`） |
+| `SSH_TARGET_DIR` | 必填 | 服务器上的目标快照目录（如 `/path/to/app/data/cmc_cache`） |
 | `SSH_PORT` | 可选 | SSH 端口，默认 `22` |
 
 ## 运行与验证
