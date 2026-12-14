@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+data/
+cmc_out/
+.DS_Store

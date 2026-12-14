@@ -1,0 +1,68 @@
+name: Sync CoinMarketCap Data
+
+on:
+  schedule:
+    # UTC 00:15 / 12:15 ≈ 北京时间 08:15 / 20:15
+    - cron: "15 0,12 * * *"
+  workflow_dispatch:
+    inputs:
+      coin_ids:
+        description: "CMC coin ids (comma-separated)"
+        required: false
+        default: "1,1027,5426,1975"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run CMC sync (HTTP or SSH/SCP)
+        env:
+          CMC_PUSH_URL: ${{ secrets.CMC_PUSH_URL }}
+          CMC_SYNC_TOKEN: ${{ secrets.CMC_SYNC_TOKEN }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_TARGET_DIR: ${{ secrets.SSH_TARGET_DIR }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          CMC_COIN_IDS: ${{ inputs.coin_ids || '1,1027,5426,1975' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${CMC_PUSH_URL:-}" ]; then
+            if [ -z "${CMC_SYNC_TOKEN:-}" ]; then
+              echo "::error::CMC_PUSH_URL is set but CMC_SYNC_TOKEN is empty"
+              exit 1
+            fi
+            python3 scripts/sync_cmc_data.py \
+              --push-url "$CMC_PUSH_URL" \
+              --token "$CMC_SYNC_TOKEN" \
+              --coin-ids "$CMC_COIN_IDS"
+          elif [ -n "${SSH_HOST:-}" ]; then
+            if [ -z "${SSH_USER:-}" ] || [ -z "${SSH_PRIVATE_KEY:-}" ] || [ -z "${SSH_TARGET_DIR:-}" ]; then
+              echo "::error::SSH mode requires SSH_USER, SSH_PRIVATE_KEY, SSH_TARGET_DIR"
+              exit 1
+            fi
+            PORT="${SSH_PORT:-22}"
+            python3 scripts/sync_cmc_data.py --output-dir cmc_out --coin-ids "$CMC_COIN_IDS"
+            mkdir -p ~/.ssh
+            echo "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+            chmod 600 ~/.ssh/deploy_key
+            ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+            ssh -p "$PORT" -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no \
+              "${SSH_USER}@${SSH_HOST}" "mkdir -p '${SSH_TARGET_DIR}'"
+            scp -P "$PORT" -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no cmc_out/*.json \
+              "${SSH_USER}@${SSH_HOST}:${SSH_TARGET_DIR}/"
+            rm -f ~/.ssh/deploy_key
+          else
+            echo "::error::Configure HTTP push (CMC_PUSH_URL + CMC_SYNC_TOKEN) or SSH/SCP (SSH_HOST, SSH_USER, SSH_PRIVATE_KEY, SSH_TARGET_DIR)."
+            exit 1
+          fi
